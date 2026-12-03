@@ -1,8 +1,8 @@
-# Pagefile Monitor 1.2.2
+# Pagefile Monitor 1.3.1
 
 A Windows 11 desktop dashboard and background service that measures memory demand, explains fixed page-file recommendations, and provides administrator-controlled changes and recovery.
 
-**Existing installation:** use Settings → Update installed service from the new release folder. See the [1.2.2](docs/UPDATE-1.2.2.md), [1.2.1](docs/UPDATE-1.2.1.md), [1.2.0](docs/UPDATE-1.2.0.md), [1.1.2](docs/UPDATE-1.1.2.md) and [1.1.1](docs/UPDATE-1.1.1.md) update notes and the earlier [1.1 maintenance and recovery notes](docs/UPDATE-1.1.md).
+**Existing installation:** use Settings → Update installed service from the new release folder. See the [1.3.1](docs/UPDATE-1.3.1.md), [1.3.0](docs/UPDATE-1.3.0.md), [1.2.1](docs/UPDATE-1.2.1.md), [1.2.0](docs/UPDATE-1.2.0.md), [1.1.2](docs/UPDATE-1.1.2.md) and [1.1.1](docs/UPDATE-1.1.1.md) update notes and the earlier [1.1 maintenance and recovery notes](docs/UPDATE-1.1.md).
 
 **Start here:** open `release\PagefileMonitor.exe`, then choose **Install monitoring service**. Accept the administrator prompt yourself. Installation starts measurement at Windows startup; it does not change your page-file settings. Keep all files in the release folder together, including commerce.json.
 
@@ -72,7 +72,7 @@ See [Recovery guide](docs/RECOVERY.md) for backups, offline restoration and manu
 
 ## Validation limits
 
-Compilation, automated tests, live read-only collection, local communication, and dashboard inspection were exercised on this machine; the latest run on this machine is recorded in [validation/RESULTS-2026-11-15.md](validation/RESULTS-2026-11-15.md). The 1.2.2 audit build and tests ran in a cloud container, not on this machine; see [validation/RESULTS-2026-12-03.md](validation/RESULTS-2026-12-03.md). The service has run installed as LocalSystem on this computer since October 9, 2026. Privileged Windows page-file writes and reboot recovery still require the VM acceptance procedure in `docs/VM-ACCEPTANCE.md`. Hyper-V was present but each session, including November 15, 2026, was denied VM access. No page-file setting was changed during development. Do not interpret the simulated transition tests as evidence of an actual Windows resize/reboot test.
+Compilation, automated tests, live read-only collection, local communication, and dashboard inspection were exercised on this machine; the latest run on this machine is recorded in [validation/RESULTS-2026-11-15.md](validation/RESULTS-2026-11-15.md). The 1.3.1 audit build and tests ran in a cloud container, not on this machine; see [validation/RESULTS-2026-12-03.md](validation/RESULTS-2026-12-03.md). The service has run installed as LocalSystem on this computer since October 9, 2026. Privileged Windows page-file writes and reboot recovery still require the VM acceptance procedure in `docs/VM-ACCEPTANCE.md`. Hyper-V was present but each session, including November 15, 2026, was denied VM access. No page-file setting was changed during development. Do not interpret the simulated transition tests as evidence of an actual Windows resize/reboot test.
 
 ## References
 
@@ -83,6 +83,6 @@ Compilation, automated tests, live read-only collection, local communication, an
 
 ## Theme and editions
 
-The navy/cyan theme credits Dave Plummer and TMOG for inspiration. Free includes monitoring, recommendations, manual changes and recovery. Pro adds optional auto-grow. The Gumroad product is an unpublished draft, so Pro is not on sale yet. See [Gumroad licensing](docs/LICENSING.md) for setup, updating an installed service and validation limits.
+The navy/cyan theme credits Dave Plummer and TMOG for inspiration. Free includes monitoring, recommendations, manual changes and recovery. Pro adds early-warning notifications and optional auto-grow. The Gumroad product is an unpublished draft, so Pro is not on sale yet. See [Gumroad licensing](docs/LICENSING.md) for setup, updating an installed service and validation limits.
 
 

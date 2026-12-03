@@ -23,7 +23,7 @@ namespace PagefileMonitorService
         Store store;ChangeManager changes;Counters counters;Task sampling,writing,server;
         readonly List<Tuple<Sample,int>> buffer=new List<Tuple<Sample,int>>();
         readonly List<Tuple<long,string,string>> details=new List<Tuple<long,string,string>>(),events=new List<Tuple<long,string,string>>();
-        readonly Status status=new Status();string mark="unmarked";long lastEvent,boot;int refreshes;Dictionary<string,double> latency;
+        readonly Status status=new Status();string mark="unmarked";long lastEvent,boot;readonly AlertTracker alerts=new AlertTracker();int refreshes;Dictionary<string,double> latency;
         volatile bool slowBusy,inventoryHealthy;bool samplingHealthy=true,storageHealthy=true;NamedPipeServerStream listener;
         public MonitorHost(string folder,bool readOnlyMode=false) {root=folder;readOnly=readOnlyMode;}
         public void Start(bool serve=true)
@@ -77,6 +77,12 @@ namespace PagefileMonitorService
                             if(coverage.LastJumpSeconds>300 && mark!="unmarked"){mark="unmarked";sample.Mark=mark;Event("marker","unmarked after "+coverage.LastJumpSeconds+" seconds without collection");}
                         }
                         status.Sample=sample;samplingHealthy=true;buffer.Add(Tuple.Create(sample,valid));
+                        // Early warnings are a Pro feature; the dashboard's pressure bar stays free.
+                        if(status.Pro && !readOnly)
+                        {
+                            var alert=alerts.Observe(sample.Time,sample.Commit,sample.Limit);
+                            if(alert!=null){AlertFeed.Add(status.Alerts,alert);Event("alert",alert.Level+": "+alert.Message);}
+                        }
                         if(read!=null){status.Counters=read;details.Add(Tuple.Create(sample.Time,"counters",Json.Write(read)));}
                         if(processes!=null){status.Processes=processes;details.Add(Tuple.Create(sample.Time,"processes",Json.Write(processes)));}
                         Trim();

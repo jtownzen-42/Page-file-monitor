@@ -26,7 +26,7 @@ namespace PagefileMonitorDesktop
   static readonly Color Good=Color.FromRgb(0x3D,0xDC,0x97),Warn=Color.FromRgb(0xFF,0x9F,0x1C),Bad=Color.FromRgb(0xFF,0x4D,0x6D),Cyan=Color.FromRgb(0x00,0xBD,0xFF),Muted=Color.FromRgb(0x82,0xB7,0xD8);
   static SolidColorBrush B(Color c,byte alpha=255)=>new SolidColorBrush(Color.FromArgb(alpha,c.R,c.G,c.B));
   sealed class LivePoint{public double Commit,Limit,Physical;public string Mark;}
-  readonly List<LivePoint> live=new List<LivePoint>();long lastLiveTime;string shownMark="?";DateTime? markSince;
+  readonly List<LivePoint> live=new List<LivePoint>();long lastLiveTime;long alertSeen=Units.Now-60;string shownMark="?";DateTime? markSince;
   public MainWindow()
   {
    InitializeComponent();tray.Icon=System.Drawing.SystemIcons.Information;tray.Text="Pagefile Monitor";
@@ -41,6 +41,7 @@ namespace PagefileMonitorDesktop
    {
     var reply=await Task.Run(()=>PipeProtocol.Send(new Request{Command="status"}));if(!reply.Ok)throw new InvalidOperationException(reply.Message);
     status=reply.Status;if(status==null)throw new InvalidOperationException("Service returned no status.");
+    Notify(AlertFeed.Unseen(status.Alerts,ref alertSeen));
     Connection.Text=(status.ReadOnly?"Temporary collector":"Service connected")+" • "+(status.ServiceVersion??"older build");Render();
     if(status.Sample==null || Units.Now-status.Sample.Time>10 || status.Sample.Time>Units.Now+5)
     {Connection.Text="Collector stalled";Health.Text="Samples are stale. Do not use these readings as current memory demand.";}
@@ -84,6 +85,14 @@ namespace PagefileMonitorDesktop
    // Show the service's saved ceiling once, so enabling auto-grow does not silently reset it to the default.
    if(!ceilingShown && status.Evidence!=null && status.Policy!=null && !Ceiling.IsKeyboardFocused){Ceiling.Text=(status.Policy.CeilingMB/1024).ToString();ceilingShown=true;}
    tray.Text="Pagefile Monitor: "+(status.Journal?.Phase=="pending-restart"?"restart pending":shownMark!=null&&shownMark!="unmarked"&&shownMark!="?"?shownMark+" workload marked":"monitoring");
+  }
+  // The service runs in session 0 and cannot show notifications, so the dashboard or its tray icon shows them.
+  void Notify(Alert alert)
+  {
+   if(alert==null)return;
+   string title=alert.Level==AlertLevel.Critical?"Memory critically low":alert.Level==AlertLevel.Warning?"Memory running low":"Memory back to normal";
+   tray.Visible=true;
+   tray.ShowBalloonTip(10000,"Pagefile Monitor: "+title,alert.Message,alert.Level==AlertLevel.Cleared?System.Windows.Forms.ToolTipIcon.Info:System.Windows.Forms.ToolTipIcon.Warning);
   }
   void RenderMarker(string mark)
   {

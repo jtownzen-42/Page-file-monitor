@@ -7,6 +7,7 @@ This build is Free by default. `commerce.json` points at the Pagefile Monitor Pr
 | Continuous collection, workload markers, history, CSV and reports | Yes | Yes |
 | Explained sizing recommendations and reviewed manual changes | Yes | Yes |
 | Backups, rollback, standalone recovery | Yes | Yes |
+| Windows notification when committed memory nears the commit limit | No | Yes |
 | Optional growth within approved limits | No | Yes |
 
 Licensing moved from Lemon Squeezy to Gumroad in 1.2.1 so that Pagefile Monitor can be sold in the same store as Stele. No Lemon Squeezy store or licence ever existed, so nothing needs migrating.

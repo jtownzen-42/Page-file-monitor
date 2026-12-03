@@ -4,7 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 
-static class Tests
+static partial class Tests
 {
  static int failures,passed;static long now=Units.Now;
  static void Test(string name,Action action){try{action();passed++;Console.WriteLine("PASS "+name);}catch(Exception ex){failures++;Console.WriteLine("FAIL "+name+": "+ex);}}
@@ -33,6 +33,7 @@ static class Tests
    Test("Non-admin or read-only pipe rejects settings writes",()=>{var reply=PipeProtocol.Send(new Request{Command="policy",Enabled=true,CeilingMB=65536});Assert(!reply.Ok);});
    Console.WriteLine($"RESULT: {passed} passed, {failures} failed");return failures==0?0:1;
   }
+  AlertTests();
   Test("License requires publisher configuration",()=>{string why;Assert(!new CommerceConfig().Ready);Assert(!Licensing.Accept(new CommerceConfig(),new GumroadReceipt{success=true,purchase=new GumroadPurchase()},false,out why));
    // A 1.2.0 commerce.json with numeric Lemon Squeezy IDs must not read as configured.
    Assert(!Json.Read<CommerceConfig>("{\"StoreId\":1,\"ProductId\":2,\"VariantId\":3,\"CheckoutUrl\":\"\"}").Ready);});

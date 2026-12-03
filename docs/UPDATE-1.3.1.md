@@ -1,4 +1,4 @@
-# Pagefile Monitor 1.2.2 — December 3, 2026
+# Pagefile Monitor 1.3.1 — December 3, 2026
 
 A reliability release from a full code audit. Data formats, policy, licensing rules and recommendations are unchanged. Update with Settings → Update installed service from the new release folder; telemetry, backups, policy and the license stay where they are.
 
@@ -19,8 +19,8 @@ A reliability release from a full code audit. Data formats, policy, licensing ru
 
 ## Tests
 
-55 automated tests (52 before, plus rollback, drive parsing and timeout coverage). See [validation/RESULTS-2026-12-03.md](../validation/RESULTS-2026-12-03.md) for where they ran and what that does and does not prove.
+68 automated tests: the 65 in 1.3.0 plus rollback, drive parsing and timeout coverage. See [validation/RESULTS-2026-12-03.md](../validation/RESULTS-2026-12-03.md) for where they ran and what that does and does not prove.
 
 ## Not validated
 
-The service's new locking was compiled and reviewed but has not run on Windows yet. Run the build, the tests and `PagefileMonitor.Tests.exe --live` on the PC, then a short `--measure ... --seconds 180` check, before installing. Everything listed as unvalidated in 1.2.1 and 1.1.1 is unchanged: VM resize and reboot recovery, and live Gumroad activation.
+The service's new locking was compiled and reviewed but has not run on Windows yet. Run the build, the tests and `PagefileMonitor.Tests.exe --live` on the PC, then a short `--measure ... --seconds 180` check, before installing. Everything listed as unvalidated in 1.2.1 and 1.1.1 is unchanged: VM resize and reboot recovery, and live Gumroad activation. Version 1.3.1 also includes the 1.3.0 alerts.

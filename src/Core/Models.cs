@@ -193,6 +193,8 @@ namespace PagefileMonitor
         public string Health { get; set; }
         public Dictionary<string,double?> Counters { get; set; } = new Dictionary<string,double?>();
         public List<ProcessSample> Processes { get; set; } = new List<ProcessSample>();
+        // Pro early warnings, newest last.
+        public List<Alert> Alerts { get; set; } = new List<Alert>();
     }
     public sealed class Request
     {
