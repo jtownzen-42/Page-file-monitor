@@ -63,6 +63,7 @@ static partial class Tests
    foreach(var url in new[]{null,"","http://example.gumroad.com/l/abc","https://gumroad.com.evil.example/l/abc","https://evilgumroad.com/l/abc","https://example.lemonsqueezy.com/buy/1","file:///C:/x.exe","gumroad.com/l/abc"})Assert(!ok("p",url),"Accepted "+url);
    Assert(!ok("","https://example.gumroad.com/l/abc"));
   });
+  StartupTests();
   Test("Unconfigured installation stays Free",()=>Assert(!Licensing.Validate()));
   Test("Sample replay and backward clock cannot inflate coverage",()=>Temp(dir=>{
    using(var store=new Store(Path.Combine(dir,"test.sqlite"))){var s=new Sample{Time=now,Boot=now-100,Commit=40*Units.GiB,BootPeak=45*Units.GiB,Physical=32*Units.GiB,Mark="heavy"};
