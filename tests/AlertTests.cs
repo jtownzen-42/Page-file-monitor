@@ -76,6 +76,13 @@ static partial class Tests
    var t=new AlertTracker();Assert(Feed(t,10000,Run(90,5))[4].Level==AlertLevel.Warning);Feed(t,10005,79);
    var r=Feed(t,10005-3600,Run(97,6));Assert(Raised(r).SequenceEqual(new[]{5}) && r[5].Level==AlertLevel.Critical,"Raised at "+string.Join(",",Raised(r)));
   });
+  Test("Alert feed keeps the latest 20 and shows only the newest unseen",()=>{
+   var log=new List<Alert>();for(int i=1;i<=25;i++)AlertFeed.Add(log,new Alert{Time=i});
+   Assert(log.Count==20 && log[0].Time==6 && log[19].Time==25);
+   long seen=22;var a=AlertFeed.Unseen(log,ref seen);Assert(a!=null && a.Time==25 && seen==25);
+   Assert(AlertFeed.Unseen(log,ref seen)==null && seen==25);
+   Assert(AlertFeed.Unseen(null,ref seen)==null);
+  });
   Test("Alert: unreadable samples are ignored and break the count",()=>{
    var t=new AlertTracker();long c=(long)(Limit*.9);
    Assert(t.Observe(1000,c,Limit)==null && t.Observe(1001,c,Limit)==null && t.Observe(1002,c,Limit)==null && t.Observe(1003,c,Limit)==null);

@@ -11,6 +11,19 @@ namespace PagefileMonitor
   public double Percent {get;set;}
   public string Message {get;set;}
  }
+ public static class AlertFeed
+ {
+  public const int Keep=20;
+  public static void Add(System.Collections.Generic.List<Alert> log,Alert alert){log.Add(alert);if(log.Count>Keep)log.RemoveRange(0,log.Count-Keep);}
+  // The newest alert raised after `seen`, or null. Advances `seen` past everything returned, so one refresh shows one notification.
+  public static Alert Unseen(System.Collections.Generic.IEnumerable<Alert> log,ref long seen)
+  {
+   Alert newest=null;
+   if(log!=null)foreach(var a in log)if(a!=null && a.Time>seen && (newest==null || a.Time>=newest.Time))newest=a;
+   if(newest!=null)seen=newest.Time;
+   return newest;
+  }
+ }
  // Turns one-second commit samples into early warnings. Pure state machine: no clock, no I/O.
  public sealed class AlertTracker
  {
