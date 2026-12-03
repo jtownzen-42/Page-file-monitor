@@ -20,7 +20,7 @@ namespace PagefileMonitorDesktop
  {
   readonly DispatcherTimer timer=new DispatcherTimer{Interval=TimeSpan.FromSeconds(3)};
   readonly System.Windows.Forms.NotifyIcon tray=new System.Windows.Forms.NotifyIcon();
-  Status status;bool refreshing;string history;
+  Status status;bool refreshing,ceilingShown;string history,shownJournal;
   // Workload colours are used everywhere a marker appears: badge, buttons, live graph and history shading.
   static readonly Dictionary<string,Color> MarkColors=new Dictionary<string,Color>{{"light",Color.FromRgb(0x3D,0xDC,0x97)},{"normal",Color.FromRgb(0x00,0xBD,0xFF)},{"heavy",Color.FromRgb(0xFF,0x9F,0x1C)},{"unmarked",Color.FromRgb(0x5F,0x7A,0x96)}};
   static readonly Color Good=Color.FromRgb(0x3D,0xDC,0x97),Warn=Color.FromRgb(0xFF,0x9F,0x1C),Bad=Color.FromRgb(0xFF,0x4D,0x6D),Cyan=Color.FromRgb(0x00,0xBD,0xFF),Muted=Color.FromRgb(0x82,0xB7,0xD8);
@@ -79,7 +79,11 @@ namespace PagefileMonitorDesktop
    var snap=status.Snapshot;
    OverviewDetails.Text=snap==null?"No snapshot":$"Automatic management: {snap.Automatic}  |  Dump setting: {Dump(snap.DumpType)}\n"+string.Join("\n",snap.Active.Select(x=>x.Path+"  allocated "+x.AllocatedMB+" MB; used "+x.UsedMB+" MB; peak "+x.PeakMB+" MB"))+"\n\n"+string.Join("\n",snap.Volumes.Select(v=>v.Drive+"  "+v.Model+"  free "+Units.Size(v.Free)+"  "+(v.Eligible?"internal SSD":"eligibility unconfirmed")))+"\n\nTop private-memory users: "+string.Join(", ",status.Processes.Take(5).Select(p=>p.Name+" "+Units.Size(p.PrivateBytes)));
    RecommendationText.Text=RecommendationDescription();var p=status.Policy??new Policy();PolicyText.Text="Auto-grow: "+(p.AutoGrow?"enabled":"disabled")+"  |  Ceiling: "+p.CeilingMB/1024+" GiB\n"+(p.PauseReason??"No automation pause recorded.");
-   if(status.Journal!=null && string.IsNullOrEmpty(ChangeText.Text))ChangeText.Text=Json.Write(status.Journal);
+   // Keep the transaction view current until the person loads the change log, which then stays as loaded.
+   var journal=status.Journal==null?null:Json.Write(status.Journal);
+   if(journal!=null && (string.IsNullOrEmpty(ChangeText.Text) || ChangeText.Text==shownJournal)){ChangeText.Text=journal;shownJournal=journal;}
+   // Show the service's saved ceiling once, so enabling auto-grow does not silently reset it to the default.
+   if(!ceilingShown && status.Evidence!=null && status.Policy!=null && !Ceiling.IsKeyboardFocused){Ceiling.Text=(status.Policy.CeilingMB/1024).ToString();ceilingShown=true;}
    tray.Text="Pagefile Monitor: "+(status.Journal?.Phase=="pending-restart"?"restart pending":shownMark!=null&&shownMark!="unmarked"&&shownMark!="?"?shownMark+" workload marked":"monitoring");
   }
   // The service runs in session 0 and cannot show notifications, so the dashboard or its tray icon shows them.

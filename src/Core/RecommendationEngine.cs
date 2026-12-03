@@ -7,7 +7,14 @@ namespace PagefileMonitor
     public static class RecommendationEngine
     {
         public static long Reserve(Volume v) => Math.Max(20*Units.GiB,v.Size/10);
-        public static string Drive(string path) => System.IO.Path.GetPathRoot(path).TrimEnd('\\').ToUpperInvariant();
+        // "X:" for a drive-letter path. Parsed directly so a Windows path like "?:\\pagefile.sys" never throws and the result
+        // does not depend on the host's path rules.
+        public static string Drive(string path)
+        {
+            if(string.IsNullOrEmpty(path)) return "";
+            if(path.Length>=2 && path[1]==':') return path.Substring(0,2).ToUpperInvariant();
+            return (System.IO.Path.GetPathRoot(path)??"").TrimEnd('\\').ToUpperInvariant();
+        }
         public static Recommendation Calculate(Evidence e, Snapshot s, Policy p, long now)
         {
             var r=new Recommendation { Peak=Math.Max(e.Peak,e.BootPeak),SourceFingerprint=s.Fingerprint() };

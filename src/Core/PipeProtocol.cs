@@ -10,21 +10,25 @@ namespace PagefileMonitor
     public static class PipeProtocol
     {
         public const string Name="PagefileMonitor.v1";
-        static async Task ReadExact(Stream stream,byte[] bytes)
+        public const int RequestTimeoutMs=10000;
+        // Settings commands read WMI, write backups and read the configuration back. On a slow or busy PC that can take
+        // longer than a status poll, and a client that gave up early would report failure for a change that was made.
+        public const int ChangeTimeoutMs=180000;
+        static async Task ReadExact(Stream stream,byte[] bytes,int timeoutMs)
         {
             int offset=0;
             while(offset<bytes.Length)
             {
                 var read=stream.ReadAsync(bytes,offset,bytes.Length-offset);
-                if(await Task.WhenAny(read,Task.Delay(10000))!=read)throw new TimeoutException("Local request timed out");
+                if(await Task.WhenAny(read,Task.Delay(timeoutMs))!=read)throw new TimeoutException("Local request timed out");
                 int count=await read;if(count==0)throw new EndOfStreamException();offset+=count;
             }
         }
-        public static async Task<string> Read(Stream stream,int maximum)
+        public static async Task<string> Read(Stream stream,int maximum,int timeoutMs=RequestTimeoutMs)
         {
-            var length=new byte[4];await ReadExact(stream,length);int n=BitConverter.ToInt32(length,0);
+            var length=new byte[4];await ReadExact(stream,length,timeoutMs);int n=BitConverter.ToInt32(length,0);
             if(n<0 || n>maximum)throw new InvalidDataException("Invalid local message length");
-            var bytes=new byte[n];await ReadExact(stream,bytes);return Encoding.UTF8.GetString(bytes);
+            var bytes=new byte[n];await ReadExact(stream,bytes,timeoutMs);return Encoding.UTF8.GetString(bytes);
         }
         public static async Task Write(Stream stream,string value)
         {
@@ -40,7 +44,9 @@ namespace PagefileMonitor
             {
                 pipe.Connect(2500);
                 Write(pipe,Json.Write(request)).GetAwaiter().GetResult();
-                return Json.Read<Reply>(Read(pipe,8*1024*1024).GetAwaiter().GetResult());
+                int wait=Security.Mutating(request.Command)?ChangeTimeoutMs:RequestTimeoutMs;
+                var text=Read(pipe,8*1024*1024,wait).GetAwaiter().GetResult();
+                return Json.Read<Reply>(text);
             }
         }
     }
