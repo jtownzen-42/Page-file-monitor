@@ -81,6 +81,25 @@ static class Tests
    Throws(()=>ReleaseUpdate.Apply(src,dst,Path.Combine(dir,"backup"),()=>{throw new IOException("Service failed");}));
    Assert(File.ReadAllText(Path.Combine(dst,"PagefileMonitor.exe"))=="old" && !File.Exists(Path.Combine(dst,"commerce.json")));
   }));
+  Test("A failed rollback still restores the other files and reports the original failure",()=>Temp(dir=>{
+   var src=Path.Combine(dir,"source");var dst=Path.Combine(dir,"installed");var backup=Path.Combine(dir,"backup");Directory.CreateDirectory(src);Directory.CreateDirectory(dst);
+   foreach(var f in ReleaseUpdate.Files){File.WriteAllText(Path.Combine(src,f),f=="commerce.json"?"{}":"new");File.WriteAllText(Path.Combine(dst,f),f=="commerce.json"?"{}":"old");}
+   string message=null;
+   try{ReleaseUpdate.Apply(src,dst,backup,()=>{File.Delete(Path.Combine(backup,"PagefileMonitor.exe"));throw new IOException("Service failed");});}catch(IOException ex){message=ex.Message;}
+   Assert(message=="Service failed","original error kept: "+message);
+   Assert(File.ReadAllText(Path.Combine(dst,"PagefileMonitor.Service.exe"))=="old","other files restored");
+   Assert(File.ReadAllText(Path.Combine(backup,"update-status.txt")).Contains("PagefileMonitor.exe"),"status names the file to copy back");
+  }));
+  Test("Drive letters parse without host path rules",()=>{
+   Assert(RecommendationEngine.Drive(@"c:\pagefile.sys")=="C:" && RecommendationEngine.Drive(@"I:\pagefile.sys")=="I:");
+   Assert(RecommendationEngine.Drive(@"?:\pagefile.sys")=="?:","wildcard entry does not throw");
+   Assert(RecommendationEngine.Drive(null)=="" && RecommendationEngine.Drive("")=="");
+  });
+  Test("Settings commands wait longer than status polls",()=>{
+   Assert(PipeProtocol.ChangeTimeoutMs>=60000 && PipeProtocol.RequestTimeoutMs<=10000);
+   foreach(var command in new[]{"apply","finish-move","restore-original","restore-previous","system-managed","policy","acknowledge"})Assert(Security.Mutating(command),command);
+   Assert(!Security.Mutating("status") && !Security.Mutating("mark"));
+  });
   Test("Null paths are rejected as invalid configurations",()=>{string reason;Assert(!RecommendationEngine.HasSpace(SystemState(),new List<PageEntry>{new PageEntry()},out reason));});
   Test("Sizing includes 20 percent headroom and rounds upward",()=>{var r=RecommendationEngine.Calculate(Covered(),SystemState(),Policy(),now);Assert(r.Ready);Assert(r.CapacityMB==19*1024);});
   Test("Minimum headroom and allocation",()=>{var e=Covered();e.Peak=e.BootPeak=20*Units.GiB;var r=RecommendationEngine.Calculate(e,SystemState(),Policy(),now);Assert(r.Headroom==4*Units.GiB);Assert(r.CapacityMB==2048);});

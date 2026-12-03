@@ -16,7 +16,8 @@ namespace PagefileMonitorService
     public sealed class MonitorHost : IDisposable
     {
         // gate guards in-memory state only. Disk and WMI work happens outside it so a busy disk cannot delay sampling.
-        readonly object gate=new object(),counterGate=new object();readonly string root;readonly bool readOnly;
+        // changeGate serializes ChangeManager use and the WMI/disk work around it. It is always taken before gate, never inside it.
+        readonly object gate=new object(),counterGate=new object(),changeGate=new object();readonly string root;readonly bool readOnly;
         readonly CancellationTokenSource cancel=new CancellationTokenSource();
         readonly SemaphoreSlim wake=new SemaphoreSlim(0);
         Store store;ChangeManager changes;Counters counters;Task sampling,writing,server;
@@ -143,24 +144,44 @@ namespace PagefileMonitorService
                 store.Detail("snapshot",snapshot);
                 if(refreshes%10==0)store.Prune(Units.Now);
                 refreshes++;
-                lock(gate)
+                bool volumesChanged;
+                lock(gate)volumesChanged=status.Snapshot==null || string.Join(",",status.Snapshot.Volumes.Select(v=>v.Drive))!=string.Join(",",snapshot.Volumes.Select(v=>v.Drive));
+                if(volumesChanged)
                 {
-                    status.Pro=pro;
-                    if(snapshot.Error==null && boot==0)boot=snapshot.Boot;
-                    bool volumesChanged=string.Join(",",status.Snapshot.Volumes.Select(v=>v.Drive))!=string.Join(",",snapshot.Volumes.Select(v=>v.Drive));
-                    status.Snapshot=snapshot;
-                    if(volumesChanged)lock(counterGate){counters?.Dispose();counters=null;counters=new Counters(snapshot.Volumes);}
-                    inventoryHealthy=snapshot.Error==null;
+                    // Built outside every lock. If it throws, the snapshot is not published, so the next refresh tries again
+                    // instead of leaving the counters off until the drive list changes once more.
+                    var fresh=new Counters(snapshot.Volumes);Counters old;
+                    lock(counterGate){old=counters;counters=fresh;}
+                    old?.Dispose();
+                }
+                lock(changeGate)
+                {
                     if(snapshot.Error==null)changes.Baseline(snapshot);
-                    status.Health=changes.Observe(snapshot);
-                    if(status.Evidence!=null)
+                    string health=changes.Observe(snapshot);
+                    Evidence evidence;bool healthy;
+                    lock(gate)
                     {
-                        status.Recommendation=RecommendationEngine.Calculate(status.Evidence,snapshot,changes.Policy,Units.Now);
-                        string reason;
-                        if(status.Pro && !readOnly && samplingHealthy && storageHealthy && inventoryHealthy && RecommendationEngine.CanAutoGrow(changes.Policy,snapshot,status.Recommendation,changes.Journal,Units.Now,out reason))
-                        {changes.Apply(status.Recommendation,status.Recommendation.Id,true);Event("auto-grow","Growth configured; restart required.");}
+                        status.Pro=pro;
+                        if(snapshot.Error==null && boot==0)boot=snapshot.Boot;
+                        status.Snapshot=snapshot;inventoryHealthy=snapshot.Error==null;status.Health=health;
+                        evidence=status.Evidence==null?null:Json.Copy(status.Evidence);
+                        healthy=samplingHealthy && storageHealthy && inventoryHealthy;
+                        status.Policy=changes.Policy;status.Journal=changes.Journal;
                     }
-                    status.Policy=changes.Policy;status.Journal=changes.Journal;
+                    if(evidence!=null)
+                    {
+                        var recommendation=RecommendationEngine.Calculate(evidence,snapshot,changes.Policy,Units.Now);
+                        string reason;bool grew=false;
+                        // Auto-grow writes WMI settings and backups; sampling keeps running while it does.
+                        if(pro && !readOnly && healthy && RecommendationEngine.CanAutoGrow(changes.Policy,snapshot,recommendation,changes.Journal,Units.Now,out reason))
+                        {changes.Apply(recommendation,recommendation.Id,true);grew=true;}
+                        lock(gate)
+                        {
+                            status.Recommendation=recommendation;
+                            if(grew)Event("auto-grow","Growth configured; restart required.");
+                            status.Policy=changes.Policy;status.Journal=changes.Journal;
+                        }
+                    }
                 }
             }
             catch(Exception ex){lock(gate){status.Health="Inventory/event refresh error: "+ex.Message;inventoryHealthy=false;Event("collection-error",ex.Message);}}
@@ -173,25 +194,33 @@ namespace PagefileMonitorService
                 // Read-only exports query the database without holding up sampling.
                 if(request.Command=="history")return new Reply {Ok=true,Data=store.HistoryCsv()};
                 if(request.Command=="events")return new Reply {Ok=true,Data=store.EventsText()};
-            }
-            catch(Exception ex){return new Reply {Ok=false,Message=ex.Message};}
-            lock(gate)
-            {
-                try
+                Security.Authorize(request.Command,admin);
+                if(readOnly && Security.Mutating(request.Command))throw new InvalidOperationException("Read-only validation mode");
+                if(request.Command=="status")
                 {
-                    Security.Authorize(request.Command,admin);
-                    if(readOnly && Security.Mutating(request.Command))throw new InvalidOperationException("Read-only validation mode");
-                    bool healthy=samplingHealthy && storageHealthy && inventoryHealthy;
+                    lock(gate)
+                    {
+                        bool healthy=samplingHealthy && storageHealthy && inventoryHealthy;
+                        var view=Json.Copy(status);
+                        if(!healthy || view.Sample==null || Units.Now-view.Sample.Time>10)
+                        {if(view.Recommendation!=null){view.Recommendation.Ready=false;view.Recommendation.Reasons.Add("Collection is incomplete or stale; wait for healthy measurements.");}}
+                        return new Reply {Ok=true,Status=view};
+                    }
+                }
+                if(request.Command=="mark")
+                {
+                    if(!new[]{"unmarked","light","normal","heavy"}.Contains(request.Value))throw new ArgumentException("Invalid workload marker");
+                    lock(gate){mark=request.Value;Event("marker",mark);Event("action",request.Command);}
+                    Signal();return new Reply {Ok=true,Message="Updated"};
+                }
+                // Settings commands read WMI, the database and backups. They hold changeGate, not gate, so the
+                // one-second sampler keeps running and no coverage gap is recorded while an administrator acts.
+                lock(changeGate)
+                {
+                    bool healthy,pro;Sample sample;Snapshot shown;
+                    lock(gate){healthy=samplingHealthy && storageHealthy && inventoryHealthy;pro=status.Pro;sample=status.Sample;shown=status.Snapshot;}
                     switch(request.Command)
                     {
-                        case "status":
-                            var view=Json.Copy(status);
-                            if(!healthy || view.Sample==null || Units.Now-view.Sample.Time>10)
-                            {if(view.Recommendation!=null){view.Recommendation.Ready=false;view.Recommendation.Reasons.Add("Collection is incomplete or stale; wait for healthy measurements.");}}
-                            return new Reply {Ok=true,Status=view};
-                        case "mark":
-                            if(!new[]{"unmarked","light","normal","heavy"}.Contains(request.Value))throw new ArgumentException("Invalid workload marker");
-                            mark=request.Value;Event("marker",mark);break;
                         case "confirm-heavy":
                             long heavy=request.Enabled?store.Evidence().Heavy:0;
                             if(request.Enabled && heavy<1800)throw new InvalidOperationException("Mark at least 30 minutes of heavy workload before confirming that it is representative.");
@@ -203,39 +232,48 @@ namespace PagefileMonitorService
                             changes.Policy.ExhaustionReviewedThrough=latest;changes.SavePolicy();break;
                         case "acknowledge":
                             if(changes.Journal!=null && changes.Journal.Pending)throw new InvalidOperationException("Resolve the pending transaction first");
-                            changes.Policy.PauseReason=null;changes.Policy.AutoGrow=false;changes.Policy.ApprovedFingerprint=WindowsMetrics.ReadSnapshot().Fingerprint();changes.SavePolicy();break;
+                            var seenNow=WindowsMetrics.ReadSnapshot();if(seenNow.Error!=null)throw new InvalidOperationException(seenNow.Error);
+                            changes.Policy.PauseReason=null;changes.Policy.AutoGrow=false;changes.Policy.ApprovedFingerprint=seenNow.Fingerprint();changes.SavePolicy();break;
                         case "apply":
                             if(!healthy)throw new InvalidOperationException("Telemetry is unhealthy; resolve collection errors first");
                             var current=WindowsMetrics.ReadSnapshot();var evidence=store.Evidence(changes.Policy.ExhaustionReviewedThrough);
-                            if(status.Sample!=null)evidence.Physical=status.Sample.Physical;
-                            foreach(var v in current.Volumes){var prior=status.Snapshot.Volumes.FirstOrDefault(x=>x.Drive==v.Drive);v.LatencyMs=prior?.LatencyMs;}
+                            if(sample!=null)evidence.Physical=sample.Physical;
+                            foreach(var v in current.Volumes){var prior=shown?.Volumes.FirstOrDefault(x=>x.Drive==v.Drive);v.LatencyMs=prior?.LatencyMs;}
                             var r=RecommendationEngine.Calculate(evidence,current,changes.Policy,Units.Now);changes.Apply(r,request.Value);break;
                         case "finish-move":changes.FinishMove();break;
                         case "restore-original":changes.Restore(true);break;
                         case "restore-previous":changes.Restore(false);break;
                         case "system-managed":changes.SystemManaged();break;
                         case "policy":
-                            if(request.Enabled && !status.Pro)throw new InvalidOperationException("Auto-grow requires an active Pro license. Free monitoring and recovery remain available.");
+                            if(request.Enabled && !pro)throw new InvalidOperationException("Auto-grow requires an active Pro license. Free monitoring and recovery remain available.");
                             if(request.CeilingMB<2048 || request.CeilingMB>1048576)throw new ArgumentException("Ceiling must be between 2 and 1024 GiB");
+                            if(!request.Enabled)
+                            {
+                                // Turning automation off approves nothing: an outside change must still be acknowledged on its own.
+                                changes.Policy.AutoGrow=false;changes.Policy.CeilingMB=request.CeilingMB;changes.SavePolicy();break;
+                            }
                             var now=WindowsMetrics.ReadSnapshot();
-                            if(request.Enabled && (!changes.Policy.FirstReviewed || now.Automatic || now.Error!=null || changes.Journal==null || changes.Journal.Phase!="verified" || now.Entries.Any(x=>x.InitialMB!=x.MaximumMB) || !string.IsNullOrEmpty(changes.Policy.PauseReason)))
+                            if(!changes.Policy.FirstReviewed || now.Automatic || now.Error!=null || changes.Journal==null || changes.Journal.Phase!="verified" || now.Entries.Any(x=>x.InitialMB!=x.MaximumMB) || !string.IsNullOrEmpty(changes.Policy.PauseReason))
                                 throw new InvalidOperationException("First apply and verify a reviewed fixed allocation after restart.");
-                            changes.Policy.AutoGrow=request.Enabled;changes.Policy.CeilingMB=request.CeilingMB;
+                            changes.Policy.AutoGrow=true;changes.Policy.CeilingMB=request.CeilingMB;
                             changes.Policy.ApprovedPaths=now.Entries.Select(x=>x.Path).ToList();changes.Policy.ApprovedFingerprint=now.Fingerprint();changes.SavePolicy();break;
                         default:throw new ArgumentException("Unknown command");
                     }
-                    status.Policy=changes.Policy;status.Journal=changes.Journal;Event("action",request.Command);
-                    if(status.Evidence!=null && status.Snapshot!=null)
+                    lock(gate)
                     {
-                        // Reflect a review or confirmation immediately instead of waiting for the next batch.
-                        status.Evidence.Exhaustion=status.Evidence.LastExhaustion>changes.Policy.ExhaustionReviewedThrough;
-                        status.Recommendation=RecommendationEngine.Calculate(status.Evidence,status.Snapshot,changes.Policy,Units.Now);
+                        status.Policy=changes.Policy;status.Journal=changes.Journal;Event("action",request.Command);
+                        if(status.Evidence!=null && status.Snapshot!=null)
+                        {
+                            // Reflect a review or confirmation immediately instead of waiting for the next batch.
+                            status.Evidence.Exhaustion=status.Evidence.LastExhaustion>changes.Policy.ExhaustionReviewedThrough;
+                            status.Recommendation=RecommendationEngine.Calculate(status.Evidence,status.Snapshot,changes.Policy,Units.Now);
+                        }
                     }
                     Signal();
-                    return new Reply {Ok=true,Message=Security.Mutating(request.Command)?"Action completed. Page-file changes, if any, require restart and verification.":"Updated"};
+                    return new Reply {Ok=true,Message="Action completed. Page-file changes, if any, require restart and verification."};
                 }
-                catch(Exception ex){return new Reply {Ok=false,Message=ex.Message};}
             }
+            catch(Exception ex){return new Reply {Ok=false,Message=ex.Message};}
         }
         async Task Serve()
         {
@@ -243,8 +281,17 @@ namespace PagefileMonitorService
             acl.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(WellKnownSidType.NetworkSid,null),PipeAccessRights.FullControl,AccessControlType.Deny));
             foreach(var sid in new[]{new SecurityIdentifier(WellKnownSidType.LocalSystemSid,null),new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid,null)})
                 acl.AddAccessRule(new PipeAccessRule(sid,PipeAccessRights.FullControl,AccessControlType.Allow));
-            string owner=File.ReadAllText(Path.Combine(root,"owner.sid")).Trim();
-            acl.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(owner),PipeAccessRights.ReadWrite,AccessControlType.Allow));
+            try
+            {
+                string owner=File.ReadAllText(Path.Combine(root,"owner.sid")).Trim();
+                acl.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(owner),PipeAccessRights.ReadWrite,AccessControlType.Allow));
+            }
+            catch(Exception ex)
+            {
+                // Without the dashboard owner's SID the pipe would be administrators-only; say why instead of failing silently.
+                lock(gate){status.Health="Dashboard connection unavailable: owner.sid is missing or invalid ("+ex.GetType().Name+"). Reinstall the service.";Event("ipc-error","owner.sid: "+ex.GetType().Name);}
+                return;
+            }
             while(!cancel.IsCancellationRequested)
             {
                 try
@@ -275,7 +322,13 @@ namespace PagefileMonitorService
     {
         MonitorHost host;
         public MonitorService(){ServiceName="PagefileMonitor";CanStop=true;}
-        protected override void OnStart(string[] args){host=new MonitorHost(Security.Root);host.Start();}
+        protected override void OnStart(string[] args)
+        {
+            // Start reads WMI inventory. Right after boot, especially the restart that verifies a page-file change,
+            // that can take longer than the default 30-second start limit.
+            RequestAdditionalTime(120000);
+            host=new MonitorHost(Security.Root);host.Start();
+        }
         protected override void OnStop(){host?.Dispose();}
     }
     static class Program
