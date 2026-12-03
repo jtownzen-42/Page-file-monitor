@@ -1,3 +1,4 @@
+using Microsoft.Win32;
 using PagefileMonitor;
 using System;
 using System.Collections.Generic;
@@ -20,6 +21,8 @@ namespace PagefileMonitorDesktop
  {
   readonly DispatcherTimer timer=new DispatcherTimer{Interval=TimeSpan.FromSeconds(3)};
   readonly System.Windows.Forms.NotifyIcon tray=new System.Windows.Forms.NotifyIcon();
+  readonly NotificationOwner notifications=new NotificationOwner();
+  static readonly string InstalledExe=System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"PagefileMonitor","PagefileMonitor.exe");
   Status status;bool refreshing;string history;
   // Workload colours are used everywhere a marker appears: badge, buttons, live graph and history shading.
   static readonly Dictionary<string,Color> MarkColors=new Dictionary<string,Color>{{"light",Color.FromRgb(0x3D,0xDC,0x97)},{"normal",Color.FromRgb(0x00,0xBD,0xFF)},{"heavy",Color.FromRgb(0xFF,0x9F,0x1C)},{"unmarked",Color.FromRgb(0x5F,0x7A,0x96)}};
@@ -32,7 +35,9 @@ namespace PagefileMonitorDesktop
    InitializeComponent();tray.Icon=System.Drawing.SystemIcons.Information;tray.Text="Pagefile Monitor";
    tray.DoubleClick+=(s,e)=>{Show();WindowState=WindowState.Normal;Activate();tray.Visible=false;};
    var menu=new System.Windows.Forms.ContextMenuStrip();menu.Items.Add("Open",null,(s,e)=>{Show();WindowState=WindowState.Normal;Activate();});menu.Items.Add("Exit dashboard",null,(s,e)=>Close());tray.ContextMenuStrip=menu;
-   Loaded+=async(s,e)=>await Refresh();LiveChart.SizeChanged+=(s,e)=>DrawLive();Chart.SizeChanged+=(s,e)=>{if(history!=null)Draw();};timer.Tick+=async(s,e)=>await Refresh();timer.Start();Closed+=(s,e)=>{timer.Stop();tray.Dispose();};
+   Loaded+=async(s,e)=>await Refresh();LiveChart.SizeChanged+=(s,e)=>DrawLive();Chart.SizeChanged+=(s,e)=>{if(history!=null)Draw();};timer.Tick+=async(s,e)=>await Refresh();timer.Start();Closed+=(s,e)=>{timer.Stop();tray.Dispose();notifications.Dispose();};
+   if(Environment.GetCommandLineArgs().Contains(TrayStartup.Switch)){ShowInTaskbar=false;WindowState=WindowState.Minimized;Loaded+=(s,e)=>{tray.Visible=true;Hide();ShowInTaskbar=true;};}
+   Loaded+=(s,e)=>RenderStartInTray();
   }
   async Task Refresh()
   {
@@ -85,7 +90,7 @@ namespace PagefileMonitorDesktop
   // The service runs in session 0 and cannot show notifications, so the dashboard or its tray icon shows them.
   void Notify(Alert alert)
   {
-   if(alert==null)return;
+   if(alert==null || !notifications.Owns)return;
    string title=alert.Level==AlertLevel.Critical?"Memory critically low":alert.Level==AlertLevel.Warning?"Memory running low":"Memory back to normal";
    tray.Visible=true;
    tray.ShowBalloonTip(10000,"Pagefile Monitor: "+title,alert.Message,alert.Level==AlertLevel.Cleared?System.Windows.Forms.ToolTipIcon.Info:System.Windows.Forms.ToolTipIcon.Warning);
@@ -279,5 +284,17 @@ namespace PagefileMonitorDesktop
   async void DeactivateLicense(object sender,RoutedEventArgs e)=>await Elevated("--license-deactivate","Remove the license key from this PC. Automatic growth pauses after the next check; Free features and recovery remain available. This does not give back one of the key's three activations.");
   void TmogSite(object sender,RoutedEventArgs e)=>Process.Start(new ProcessStartInfo("https://tmog.org/"){UseShellExecute=true});
   void Tray(object sender,RoutedEventArgs e){tray.Visible=true;Hide();}
+  void RenderStartInTray()
+  {
+   bool installed=File.Exists(InstalledExe);StartInTray.IsEnabled=installed;
+   try{using(var run=Registry.CurrentUser.OpenSubKey(TrayStartup.RunPath))StartInTray.IsChecked=installed && run!=null && TrayStartup.IsEnabled(run,InstalledExe);}catch{StartInTray.IsChecked=false;}
+   if(!installed)StartInTrayNote.Text="Install the monitoring service first; the tray starts from the installed copy in Program Files.";
+  }
+  void StartInTrayChanged(object sender,RoutedEventArgs e)
+  {
+   try{using(var run=Registry.CurrentUser.CreateSubKey(TrayStartup.RunPath))TrayStartup.Set(run,InstalledExe,StartInTray.IsChecked==true);}
+   catch(Exception ex){MessageBox.Show("Could not change the sign-in setting: "+ex.Message);}
+   RenderStartInTray();
+  }
  }
 }
