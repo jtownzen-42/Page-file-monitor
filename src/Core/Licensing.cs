@@ -85,7 +85,9 @@ namespace PagefileMonitor
     var response=ex.Response as HttpWebResponse;if(response==null)return 0;
     try{using(response)using(var reader=new StreamReader(response.GetResponseStream())){body=reader.ReadToEnd();return (int)response.StatusCode;}}catch{body=null;return 0;}
    }
-   catch(IOException){body=null;return 0;}
+   // Anything else that stops the request (TLS or proxy set-up, a protocol violation, a malformed response) is also
+   // "no answer". Only a JSON reply from Gumroad may turn Pro off.
+   catch(Exception){body=null;return 0;}
   }
   static SavedLicense Read()=>Json.Read<SavedLicense>(Encoding.UTF8.GetString(ProtectedData.Unprotect(File.ReadAllBytes(FilePath),null,DataProtectionScope.LocalMachine)));
   public static bool Validate()

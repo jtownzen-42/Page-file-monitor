@@ -19,7 +19,7 @@ Read commands: `status`, `history`, `events`. Workload annotation: `mark` with `
 
 SQLite tables: `samples`, `minutes`, `detail`, `events`, `meta`. Minute summaries preserve peak committed and boot-peak values, current physical capacity and credited workload duration. UTC timestamps are used for storage; UI event times are local. A monotonic stopwatch detects sampling delays and excludes sleep/clock-change gaps. Raw SQL values are escaped through one quoting function; no SQL is accepted from IPC clients.
 
-`policy.json`, `journal.json`, `owner.sid`, and `backups` live outside the telemetry database. JSON and text backup writes use replacement files and explicit flush. The original backup is never overwritten. Configuration changes are serialized with the service state lock.
+`policy.json`, `journal.json`, `owner.sid`, and `backups` live outside the telemetry database. JSON and text backup writes use replacement files and explicit flush. The original backup is never overwritten. Configuration changes are serialized by a dedicated change lock in the service. The one-second sampler never waits on it, so WMI reads, backups and page-file writes do not open coverage gaps.
 
 Change states: `writing` → `pending-restart` → `verified`; relocation adds `stage-one-verified`, then a second reviewed transaction. Errors use `rolled-back`, `rollback-failed`, or `verification-failed`. Incomplete writes after process termination are detected and left for explicit recovery. No transaction is treated as active solely because its WMI write succeeded.
 
