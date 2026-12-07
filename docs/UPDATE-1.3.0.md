@@ -7,8 +7,9 @@ Programs crash or refuse to start when committed memory reaches the commit limit
 - **Early-warning notifications (Pro).** A Windows notification from the Pagefile Monitor tray icon when committed memory reaches 85% of the commit limit, and a critical one at 95%. Either level must hold for five seconds, so brief spikes stay silent. An all-clear follows once it falls below 80%.
 - **No repeats.** The same level is not shown again within 15 minutes. A critical alert can still follow a warning.
 - **Recorded.** Every alert is also written to the event history (Changes → Events).
+- **Start in the tray at sign-in (opt-in).** A checkbox in Settings adds the installed dashboard to your own Windows sign-in list, so the tray icon is there to show notifications after you close the window. It needs no administrator rights and is off by default. If two dashboards are open, only the first shows notifications.
 
-The service runs in the background without a desktop, so it cannot show notifications itself. They appear while the dashboard is open or minimised to the tray. Free keeps the colour pressure bar on the Overview tab.
+The service runs in the background without a desktop, so it cannot show notifications itself. They appear while the dashboard is open or in the tray; turn on the sign-in checkbox to keep the tray running. Free keeps the colour pressure bar on the Overview tab.
 
 Thresholds are fixed in this version. Alerts start one minute after Pro is verified, because the license is checked on the service's one-minute inventory cycle.
 
