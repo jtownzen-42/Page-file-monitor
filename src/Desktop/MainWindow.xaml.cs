@@ -23,7 +23,6 @@ namespace PagefileMonitorDesktop
   readonly System.Windows.Forms.NotifyIcon tray=new System.Windows.Forms.NotifyIcon();
   readonly NotificationOwner notifications=new NotificationOwner();
   static readonly string InstalledExe=System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"PagefileMonitor","PagefileMonitor.exe");
-  Status status;bool refreshing;string history;
   Status status;bool refreshing,ceilingShown;string history,shownJournal;
   // Workload colours are used everywhere a marker appears: badge, buttons, live graph and history shading.
   static readonly Dictionary<string,Color> MarkColors=new Dictionary<string,Color>{{"light",Color.FromRgb(0x3D,0xDC,0x97)},{"normal",Color.FromRgb(0x00,0xBD,0xFF)},{"heavy",Color.FromRgb(0xFF,0x9F,0x1C)},{"unmarked",Color.FromRgb(0x5F,0x7A,0x96)}};
