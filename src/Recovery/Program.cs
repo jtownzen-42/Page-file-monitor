@@ -82,7 +82,10 @@ namespace PagefileMonitorRecovery
                 throw new InvalidOperationException("Resolve the pending page-file transaction before updating.");
             foreach(var process in Process.GetProcessesByName("PagefileMonitor"))using(process)
             {
-                if(string.Equals(process.MainModule.FileName,Path.Combine(InstallDir,"PagefileMonitor.exe"),StringComparison.OrdinalIgnoreCase))
+                string file;
+                // A process that exits, or one whose path Windows will not reveal, must not abort the update with an unrelated error.
+                try{file=process.MainModule.FileName;}catch(Exception){continue;}
+                if(string.Equals(file,Path.Combine(InstallDir,"PagefileMonitor.exe"),StringComparison.OrdinalIgnoreCase))
                     throw new InvalidOperationException("Close the installed dashboard, then retry the update from the new release folder.");
             }
             string backup=Path.Combine(InstallDir,"updates",DateTime.UtcNow.ToString("yyyyMMdd-HHmmss")+"-"+Guid.NewGuid().ToString("N"));
@@ -115,7 +118,7 @@ namespace PagefileMonitorRecovery
             try
             {
                 if(args.Length==0 || args[0]=="--help")
-                {Console.WriteLine("PagefileMonitor.Recovery.exe --install OWNER_SID | --uninstall | --apply ID | --finish-move | --restore-original | --restore-previous | --system-managed | --policy on|off CEILING_MB | --confirm-heavy | --review-exhaustion LATEST_EVENT_UTC_SECONDS | --acknowledge | --upgrade\nAdd --offline to a restore/system-managed command when the service is stopped. Add --dialog for a result window.");return 0;}
+                {Console.WriteLine("PagefileMonitor.Recovery.exe --install OWNER_SID | --uninstall | --apply ID | --finish-move | --restore-original | --restore-previous | --system-managed | --policy on|off CEILING_MB | --confirm-heavy | --review-exhaustion LATEST_EVENT_UTC_SECONDS | --acknowledge | --upgrade | --license-activate | --license-deactivate\nAdd --offline to a restore/system-managed command when the service is stopped. Add --dialog for a result window.");return 0;}
                 if(!Security.IsAdmin())throw new UnauthorizedAccessException("Run this recovery tool as administrator.");
                 string command=args[0].TrimStart('-');
                 if(command=="install") {if(args.Length!=2)throw new ArgumentException("Owner SID required");Install(args[1]);}

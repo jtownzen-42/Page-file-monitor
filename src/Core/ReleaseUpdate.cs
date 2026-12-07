@@ -33,8 +33,17 @@ namespace PagefileMonitor
    }
    catch
    {
-    foreach(var name in Files){var to=Path.Combine(destination,name);if(existed.Contains(name))File.Copy(Path.Combine(backup,name),to,true);else if(File.Exists(to))File.Delete(to);}
-    Json.SaveText(Path.Combine(backup,"update-status.txt"),"Update failed; previous binaries restored. Restart the service.");throw;
+    // Restore every file that can be restored even if one is locked, and keep the original failure as the error shown.
+    var unrestored=new List<string>();
+    foreach(var name in Files)
+    {
+     var to=Path.Combine(destination,name);
+     try{if(existed.Contains(name))File.Copy(Path.Combine(backup,name),to,true);else if(File.Exists(to))File.Delete(to);}
+     catch(Exception){unrestored.Add(name);}
+    }
+    Json.SaveText(Path.Combine(backup,"update-status.txt"),unrestored.Count==0?"Update failed; previous binaries restored. Restart the service."
+     :"Update failed and these files could not be restored automatically: "+string.Join(", ",unrestored)+". Copy them from this folder to "+destination+", then restart the service.");
+    throw;
    }
   }
  }
