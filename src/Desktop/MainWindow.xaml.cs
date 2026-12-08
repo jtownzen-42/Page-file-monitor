@@ -22,6 +22,7 @@ namespace PagefileMonitorDesktop
   readonly DispatcherTimer timer=new DispatcherTimer{Interval=TimeSpan.FromSeconds(3)};
   readonly System.Windows.Forms.NotifyIcon tray=new System.Windows.Forms.NotifyIcon();
   readonly NotificationOwner notifications=new NotificationOwner();
+  bool exitRequested,sessionEnding,trayHintShown;
   static readonly string InstalledExe=System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),"PagefileMonitor","PagefileMonitor.exe");
   Status status;bool refreshing,ceilingShown;string history,shownJournal;
   // Workload colours are used everywhere a marker appears: badge, buttons, live graph and history shading.
@@ -34,10 +35,17 @@ namespace PagefileMonitorDesktop
   {
    InitializeComponent();tray.Icon=System.Drawing.SystemIcons.Information;tray.Text="Pagefile Monitor";
    tray.DoubleClick+=(s,e)=>{Show();WindowState=WindowState.Normal;Activate();tray.Visible=false;};
-   var menu=new System.Windows.Forms.ContextMenuStrip();menu.Items.Add("Open",null,(s,e)=>{Show();WindowState=WindowState.Normal;Activate();});menu.Items.Add("Exit dashboard",null,(s,e)=>Close());tray.ContextMenuStrip=menu;
+   var menu=new System.Windows.Forms.ContextMenuStrip();menu.Items.Add("Open",null,(s,e)=>{Show();WindowState=WindowState.Normal;Activate();});menu.Items.Add("Exit dashboard",null,(s,e)=>{exitRequested=true;Close();});tray.ContextMenuStrip=menu;
    Loaded+=async(s,e)=>await Refresh();LiveChart.SizeChanged+=(s,e)=>DrawLive();Chart.SizeChanged+=(s,e)=>{if(history!=null)Draw();};timer.Tick+=async(s,e)=>await Refresh();timer.Start();Closed+=(s,e)=>{timer.Stop();tray.Dispose();notifications.Dispose();};
    if(Environment.GetCommandLineArgs().Contains(TrayStartup.Switch)){ShowInTaskbar=false;WindowState=WindowState.Minimized;Loaded+=(s,e)=>{tray.Visible=true;Hide();ShowInTaskbar=true;};}
    Loaded+=(s,e)=>RenderStartInTray();
+   Application.Current.SessionEnding+=(s,e)=>sessionEnding=true;
+   Closing+=(s,e)=>
+   {
+    if(!TrayStartup.KeepInTrayOnClose(StartInTray.IsChecked==true,exitRequested,sessionEnding || Dispatcher.HasShutdownStarted))return;
+    e.Cancel=true;tray.Visible=true;Hide();
+    if(!trayHintShown){trayHintShown=true;tray.ShowBalloonTip(8000,"Pagefile Monitor is still running","It stays in the tray so memory alerts can reach you. Right-click the icon and choose Exit dashboard to close it.",System.Windows.Forms.ToolTipIcon.Info);}
+   };
   }
   async Task Refresh()
   {
