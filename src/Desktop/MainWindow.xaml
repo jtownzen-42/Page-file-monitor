@@ -61,7 +61,7 @@
     <WrapPanel><Button Content="Update installed service" Click="Upgrade"/><Button Content="Remove monitoring service" Click="Uninstall"/><Button Content="Minimize to tray" Click="Tray"/></WrapPanel>
     <TextBlock Text="Removing the service retains your data, backups and recovery tools. It does not alter your page-file configuration." Foreground="#82B7D8"/>
     <CheckBox x:Name="StartInTray" Content="Start Pagefile Monitor in the tray when I sign in" Margin="0,18,0,4" Click="StartInTrayChanged"/>
-    <TextBlock x:Name="StartInTrayNote" Text="Keeps the tray icon running so Pro notifications can reach you after you close the dashboard. Uses the installed copy in Program Files." Foreground="#82B7D8"/>
+    <TextBlock x:Name="StartInTrayNote" Text="Keeps the tray icon running so Pro notifications can reach you. While this is on, closing the window leaves Pagefile Monitor in the tray; right-click the tray icon and choose Exit dashboard to close it. Uses the installed copy in Program Files." Foreground="#82B7D8"/>
    </StackPanel></TabItem>
    <TabItem Header="License &amp; About"><ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="24">
     <TextBlock Text="FREE / PRO" Foreground="#00BDFF" FontSize="26"/>

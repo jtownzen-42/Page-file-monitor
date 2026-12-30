@@ -29,6 +29,12 @@ static partial class Tests
    run.SetValue("SomethingElse","x.exe");TrayStartup.Set(run,exe,true);TrayStartup.Set(run,exe,false);
    Assert((string)run.GetValue("SomethingElse")=="x.exe");
   }));
+  Test("Start in tray: closing the window keeps the tray only while the setting is on",()=>{
+   Assert(TrayStartup.KeepInTrayOnClose(true,false,false),"Setting on, window closed: stay in the tray");
+   Assert(!TrayStartup.KeepInTrayOnClose(false,false,false),"Setting off: closing exits as before");
+   Assert(!TrayStartup.KeepInTrayOnClose(true,true,false),"Exit dashboard from the tray menu exits");
+   Assert(!TrayStartup.KeepInTrayOnClose(true,false,true),"Sign-out and shutdown are never blocked");
+  });
   Test("Start in tray: only the first dashboard shows notifications",()=>{
    string name="Local\\PagefileMonitorTest."+Guid.NewGuid().ToString("N");
    using(var first=new NotificationOwner(name))using(var second=new NotificationOwner(name))

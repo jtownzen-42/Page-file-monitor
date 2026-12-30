@@ -9,6 +9,9 @@ namespace PagefileMonitor
   public const string RunPath=@"Software\Microsoft\Windows\CurrentVersion\Run",ValueName="PagefileMonitor",Switch="--tray";
   public static string Command(string exe)=>"\""+exe+"\" "+Switch;
   public static bool IsEnabled(RegistryKey run,string exe)=>string.Equals(run.GetValue(ValueName) as string,Command(exe),StringComparison.OrdinalIgnoreCase);
+  // With the sign-in setting on, closing the window hides it so the tray can still show alerts.
+  // Exit from the tray menu, sign-out and shutdown always really close it.
+  public static bool KeepInTrayOnClose(bool startInTray,bool exitRequested,bool sessionEnding)=>startInTray && !exitRequested && !sessionEnding;
   public static void Set(RegistryKey run,string exe,bool on)
   {
    if(on)run.SetValue(ValueName,Command(exe),RegistryValueKind.String);
